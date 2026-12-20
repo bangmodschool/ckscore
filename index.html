@@ -68,7 +68,7 @@
 <script src="config.js"></script>
 <script>
 const API_URL = String((window.APP_CONFIG && window.APP_CONFIG.API_URL) || '').trim();
-const TEACHER_URL = API_URL ? API_URL + '?mode=teacher' : '';
+const TEACHER_URL = './admin/';
 // เรียก Apps Script (POST แบบ text/plain เพื่อไม่ต้องทำ preflight)
 async function api(payload){
   if(!API_URL) throw new Error('config');
