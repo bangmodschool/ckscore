@@ -1208,8 +1208,13 @@ function printReport(kind){
     }).join('');
     legend = 'ช่องที่ยังไม่มีคะแนนนับเป็น 0';
   }
-  const landscape = cols.length > 9;
-  const head = `<tr><th rowspan="1" class="c">เลขที่</th>${hasId ? '<th class="c">รหัสนักเรียน</th>' : ''}<th>ชื่อ</th><th>นามสกุล</th>${cols.map(x => `<th class="c">${x.label}${x.sub ? `<div class="fs">${x.sub}</div>` : ''}</th>`).join('')}</tr>`;
+  // ---- จัดหน้า A4: คอลัมน์รายการ (งาน/คะแนน) กว้างเท่ากันทุกช่อง ชื่อ-นามสกุลแบ่งพื้นที่ที่เหลือ ----
+  const nC = cols.length, fixedMm = 12 + (hasId ? 22 : 0), NAME_MIN = 30, TASK_MIN = 9;
+  const landscape = fixedMm + 2 * NAME_MIN + nC * TASK_MIN > 186;      // ถ้าคอลัมน์มากเกินกว่าแนวตั้งรับได้ ค่อยใช้แนวนอน
+  const innerMm = (landscape ? 297 : 210) - 24;
+  const taskMm = Math.max(TASK_MIN, Math.min(18, (innerMm - fixedMm - 2 * 40) / nC));
+  const colgroup = `<colgroup><col style="width:12mm">${hasId ? '<col style="width:22mm">' : ''}<col><col>${cols.map(() => `<col style="width:${taskMm.toFixed(2)}mm">`).join('')}</colgroup>`;
+  const head = `<tr><th class="c">เลขที่</th>${hasId ? '<th class="c">รหัสนักเรียน</th>' : ''}<th>ชื่อ</th><th>นามสกุล</th>${cols.map(x => `<th class="c">${x.label}${x.sub ? `<div class="fs">${x.sub}</div>` : ''}</th>`).join('')}</tr>`;
   const now = new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'long', timeStyle: 'short' });
   const doc = `<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>${esc(title)} ${esc(c.name)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
@@ -1217,28 +1222,28 @@ function printReport(kind){
 @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:#fff;color:#000}
-body{font-family:'Sarabun','TH Sarabun New','TH SarabunPSK',Tahoma,sans-serif;padding:8mm;font-size:12pt;line-height:1.25}
-h1{font-size:1.5em;text-align:center;margin:0 0 2px}
-.l{text-align:center;margin:0}
-.l.sp span{margin:0 14px}
-table{border-collapse:collapse;width:100%;margin-top:6px;font-size:1em}
-th,td{border:1px solid #000;padding:3px 5px;white-space:nowrap}
-th{font-weight:700}
+body{font-family:'Sarabun','TH Sarabun New','TH SarabunPSK',Tahoma,sans-serif;padding:10mm 12mm;font-size:12pt;line-height:1.3}
+h1{font-size:18pt;text-align:center;margin:0 0 3mm;line-height:1.2}
+.l{text-align:center;margin:0 0 1mm;font-size:12pt}
+.l span{margin:0 8mm}
+table{border-collapse:collapse;width:100%;table-layout:fixed;margin-top:3mm}
+th,td{border:1px solid #000;padding:0 1.5mm;overflow:hidden;white-space:nowrap;vertical-align:middle;line-height:1.15}
+th{font-weight:700;white-space:normal;padding-top:1mm;padding-bottom:1mm}
 .c{text-align:center}.r{text-align:right}.b{font-weight:700}.mute{color:#666}
 td.ok{font-weight:700}
-td.z{font-weight:700;background:#f4b6b6;color:#7f1d1d}
-td.no{font-weight:700;background:#f4b6b6;color:#7f1d1d}
+td.z,td.no{font-weight:700;background:#f4b6b6;color:#7f1d1d}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.fs{font-weight:400;font-size:.85em}
+.fs{font-weight:400;font-size:.9em}
 tr.sum td{font-weight:700;background:#f3f3f3}
+thead{display:table-header-group}
 tr{page-break-inside:avoid}
-.note{margin-top:5px;font-size:.85em}
-.sign{margin-top:8px;text-align:right;font-size:1em;padding-right:10mm}
+.note{margin-top:2.5mm;font-size:10pt}
+.sign{margin-top:4mm;text-align:right;font-size:11pt;padding-right:10mm}
 </style></head><body>
 <h1>${esc(title)}</h1>
-<p class="l sp"><span>${esc(termLine)}</span><span>${esc(roomLine)}</span></p>
-<p class="l sp"><span>${esc(subj)}</span><span>${esc(teacher)}</span></p>
-<table><thead>${head}</thead><tbody>${body}${foot}</tbody></table>
+<p class="l"><span>${esc(termLine)}</span><span>${esc(roomLine)}</span></p>
+<p class="l"><span>${esc(subj)}</span><span>${esc(teacher)}</span></p>
+<table>${colgroup}<thead>${head}</thead><tbody>${body}${foot}</tbody></table>
 <div class="note">${legend ? legend + ' &nbsp;|&nbsp; ' : ''}พิมพ์เมื่อ ${esc(now)}</div>
 <div class="sign">ลงชื่อ ......................................... ครูผู้สอน<br>( ${esc(i.teacher || '.....................................')} )</div>
 </body></html>`;
@@ -1250,13 +1255,21 @@ tr{page-break-inside:avoid}
   d.open(); d.write(doc); d.close();
   const pageH = landscape ? 793.7 : 1122.5;
   const go = () => {
-    // บีบให้จบ 1 หน้า: ลดขนาดตัวอักษร/ระยะห่างแถวทีละน้อยจนความสูงไม่เกินกระดาษ A4
-    const tbl = d.querySelector('table');
-    let fs = 12, pad = 3;
-    const apply = () => { d.body.style.fontSize = fs + 'pt'; d.querySelectorAll('th,td').forEach(x => { x.style.paddingTop = x.style.paddingBottom = pad + 'px'; }); };
+    // ปรับความสูงแถวให้ "เต็มพอดี" 1 หน้า A4: เริ่มจากแถวสูงสุดที่ยังอ่านสบาย แล้วลดทีละน้อยจนไม่ล้นหน้า
+    // ขนาดตัวอักษรเพิ่ม/ลดตามความสูงแถว (9–13pt) ลดต่ำกว่านั้นเฉพาะเมื่อนักเรียนมากจริง ๆ
+    const MM = 3.7795;
+    const rows = d.querySelectorAll('tbody tr');
+    let r = 9;
+    const apply = () => {
+      const px = r * MM;
+      const fpt = Math.max(8, Math.min(13, px * 0.75 / 1.3));
+      d.querySelector('table').style.fontSize = fpt + 'pt';
+      rows.forEach(x => { x.style.height = px + 'px'; });
+    };
     apply();
-    const over = () => d.body.getBoundingClientRect().height > pageH - 6 || tbl.getBoundingClientRect().width > (landscape ? 1123 : 794) - 2 * 30.2;
-    while(over() && fs > 5){ fs -= 0.25; pad = Math.max(0.4, pad - 0.12); apply(); }
+    const over = () => d.body.scrollHeight > pageH - 2;
+    while(over() && r > 3.6){   // ต่ำกว่านี้อ่านยาก จึงยอมแบ่งเป็นหลายหน้า (หัวตารางซ้ำทุกหน้า) แทนการบีบจนเล็กเกินไป
+      r -= 0.1; apply(); }
     setTimeout(() => { w.focus(); w.print(); setTimeout(() => fr.remove(), 60000); }, 200);
   };
   let fired = false; const once = () => { if(!fired){ fired = true; go(); } };
