@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ตรวจสอบคะแนนเก็บ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#f1f5fb;--card:#fff;--ink:#1f2937;--mute:#6b7280;--line:#e5e7eb;--primary:#2563eb;--ok:#15803d;--ok-bg:#dcfce7;--no:#b91c1c;--no-bg:#fee2e2;--wait:#b45309;--wait-bg:#fef3c7}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Sarabun',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px}
+  .wrap{max-width:640px;margin:0 auto;padding:22px 14px 60px}
+  h1{font-size:22px;margin:0 0 4px;text-align:center}
+  .term{text-align:center;font-weight:600;color:var(--primary);margin:0 0 6px}
+  .sub{color:var(--mute);text-align:center;margin-bottom:18px;font-size:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .search{display:flex;gap:8px}
+  input{flex:1;min-width:0;font-family:inherit;font-size:22px;letter-spacing:4px;text-align:center;border:2px solid var(--line);border-radius:10px;padding:10px}
+  input:focus{outline:none;border-color:var(--primary)}
+  button{font-family:inherit;font-size:16px;font-weight:600;border:0;border-radius:10px;background:var(--primary);color:#fff;padding:10px 18px;cursor:pointer}
+  button:disabled{opacity:.6;cursor:wait}
+  .hint{color:var(--mute);font-size:13px;margin-top:8px;text-align:center}
+  .msg{padding:12px 14px;border-radius:10px;background:var(--no-bg);color:var(--no);margin-top:12px;text-align:center}
+  .who{font-size:20px;font-weight:700;margin:0 0 6px}
+  .meta{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .pill{background:#eef2ff;color:#3730a3;border-radius:999px;padding:3px 12px;font-size:14px;font-weight:600}
+  table{border-collapse:collapse;width:100%}
+  th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:15px}
+  th{color:var(--mute);font-weight:600;font-size:13px}
+  td.c,th.c{text-align:center}
+  .tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600}
+  .tag.ok{background:var(--ok-bg);color:var(--ok)}
+  .tag.no{background:var(--no-bg);color:var(--no)}
+  .wait{display:inline-block;background:var(--wait-bg);color:var(--wait);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600}
+  .score{font-size:18px;font-weight:700}
+  .score.low{color:var(--no)}
+  .full{color:var(--mute);font-size:14px;font-weight:500}
+  .subject{text-align:center;font-weight:700;font-size:17px;margin:4px 0 10px}
+  .grade.pending{background:#f3f4f6;border:1px solid var(--line)}
+  .grade .pending-msg{color:var(--mute);font-weight:600;margin-top:4px}
+  .grade.fail{background:var(--no-bg);border:2px solid #ef4444}
+  .grade.fail b{color:var(--no)}
+  .grade .fail-msg{color:var(--no);font-weight:700;margin-top:2px}
+  .sum td{font-weight:700;border-bottom:0;background:#f8fafc}
+  .grade{margin-top:14px;text-align:center;padding:14px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0}
+  .grade b{font-size:34px;color:var(--ok);display:block;line-height:1.2}
+  .empty{color:var(--mute);text-align:center;padding:14px 0}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ตรวจสอบคะแนนเก็บ</h1>
+  <div class="term" id="termLine"></div>
+
+  <div class="card">
+    <form class="search" id="f" autocomplete="off">
+      <input id="code" type="text" inputmode="numeric" maxlength="5" autocapitalize="off" spellcheck="false" placeholder="เช่น 27280" aria-label="รหัสนักเรียน 5 หลัก">
+      <button id="go" type="submit">ค้นหา</button>
+    </form>
+    <div class="hint">กรอกรหัสนักเรียน 5 หลัก</div>
+    <div id="err" class="msg hidden"></div>
+  </div>
+
+  <div id="out"></div>
+</div>
+
+<script src="config.js"></script>
+<script>
+const API_URL = String((window.APP_CONFIG && window.APP_CONFIG.API_URL) || '').trim();
+const TEACHER_URL = API_URL ? API_URL + '?mode=teacher' : '';
+// เรียก Apps Script (POST แบบ text/plain เพื่อไม่ต้องทำ preflight)
+async function api(payload){
+  if(!API_URL) throw new Error('config');
+  const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), redirect: 'follow' });
+  if(!res.ok) throw new Error('http ' + res.status);
+  return res.json();
+}
+(function(){
+  const t = document.getElementById('termLine'); t.style.display = 'none';
+  if(!API_URL) return;
+  api({ action: 'info' }).then(r => { if(r && r.term){ t.textContent = r.term; t.style.display = ''; } }).catch(() => {});
+})();
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function fmtScore(got, full){
+  const low = Number(got) === 0 || Number(got) < Number(full) / 2;      // 0 หรือต่ำกว่าครึ่ง = สีแดง
+  return `<span class="score${low ? ' low' : ''}">${esc(got)}</span><span class="full"> / ${esc(full)}</span>`;
+}
+function render(students){
+  $('#out').innerHTML = students.map(s => {
+    let rows = '';
+    if(!s.items.length){
+      rows = '<tr><td colspan="3" class="empty">ยังไม่มีรายการที่ครูประกาศคะแนน</td></tr>';
+    } else {
+      s.items.forEach(it => {
+        const status = it.submitted ? '<span class="tag ok">ส่งแล้ว</span>' : '<span class="tag no">ยังไม่ส่ง</span>';
+        rows += `<tr><td>${esc(it.name)}</td><td class="c">${status}</td><td class="c">${fmtScore(it.score, it.full)}</td></tr>`;
+      });
+    }
+    rows += `<tr class="sum"><td>รวมคะแนน</td><td></td><td class="c">${s.total != null ? fmtScore(s.total, s.totalFull) : '<span class="score">-</span>'}</td></tr>`;
+    const failed = s.grade != null && Number(s.grade) === 0;
+    const grade = s.grade != null
+      ? `<div class="grade${failed ? ' fail' : ''}">เกรดผลการเรียน<b>${esc(s.grade)}</b>${failed ? '<div class="fail-msg">ไม่ผ่านเกณฑ์</div>' : ''}</div>`
+      : '<div class="grade pending">เกรดผลการเรียน<div class="pending-msg">ยังไม่ตัดสินผลการเรียน</div></div>';
+    return `<div class="card">
+      <p class="who">${esc(s.name)}</p>
+      <div class="meta"><span class="pill">ชั้น ${esc(s.cls)}</span><span class="pill">เลขที่ ${esc(s.no || '-')}</span></div>
+      ${s.subject ? `<div class="subject">${esc(s.subject)}</div>` : ''}
+      <table><thead><tr><th>รายการ</th><th class="c">สถานะ</th><th class="c">คะแนน</th></tr></thead><tbody>${rows}</tbody></table>
+      ${grade}
+    </div>`;
+  }).join('');
+}
+
+$('#f').addEventListener('submit', e => {
+  e.preventDefault();
+  const raw = $('#code').value.trim();
+  const err = $('#err');
+  err.classList.add('hidden'); $('#out').innerHTML = '';
+  if(raw.toLowerCase() === 'admin'){            // ทางลัดสำหรับครู: เปิดหน้า login ครู
+    $('#code').value = '';
+    if(!TEACHER_URL){ err.textContent = 'ยังไม่ได้ตั้งค่าลิงก์ระบบ (ไฟล์ config.js)'; err.classList.remove('hidden'); return; }
+    window.open(TEACHER_URL, '_top');
+    err.innerHTML = 'กำลังเปิดหน้าเข้าสู่ระบบครู... <a target="_top" href="' + esc(TEACHER_URL) + '">กดที่นี่ถ้าหน้าไม่เปลี่ยน</a>';
+    err.style.background = '#dbeafe'; err.style.color = '#1e40af'; err.classList.remove('hidden');
+    return;
+  }
+  const v = raw.replace(/\D/g, '');
+  if(!/^\d{5}$/.test(raw)){ err.textContent = 'กรุณากรอกรหัสนักเรียน 5 หลัก (ตัวเลขเท่านั้น)'; err.classList.remove('hidden'); return; }
+  const btn = $('#go'); btn.disabled = true; btn.textContent = 'กำลังค้นหา...';
+  api({ action: 'lookup', code: v })
+    .then(r => {
+      btn.textContent = 'ค้นหา'; setTimeout(() => btn.disabled = false, 800);   // กันกดรัว
+      if(r && r.ok) render(r.students);
+      else { err.textContent = (r && r.error) || 'เกิดข้อผิดพลาด'; err.classList.remove('hidden'); }
+    })
+    .catch(e => {
+      btn.textContent = 'ค้นหา'; btn.disabled = false;
+      err.textContent = e.message === 'config' ? 'ยังไม่ได้ตั้งค่าลิงก์ระบบ (ไฟล์ config.js)' : 'เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่';
+      err.classList.remove('hidden');
+    });
+});
+
+// ช่องนี้รับได้เฉพาะ "ตัวเลข" หรือคำว่า admin เท่านั้น ตัวอื่นถูกตัดทิ้งทันที
+$('#code').addEventListener('input', e => {
+  const c = e.target;
+  let v = c.value;
+  if(/^[a-z]/i.test(v)){ if(!'admin'.startsWith(v.toLowerCase())) v = ''; else v = v.toLowerCase(); }
+  else v = v.replace(/\D/g, '');
+  if(c.value !== v) c.value = v;
+  const err = $('#err'); err.style.background = ''; err.style.color = '';
+});
+</script>
+</body>
+</html>
