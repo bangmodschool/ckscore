@@ -121,7 +121,7 @@ $('#f').addEventListener('submit', e => {
   const raw = $('#code').value.trim();
   const err = $('#err');
   err.classList.add('hidden'); $('#out').innerHTML = '';
-  if(raw.toLowerCase() === 'admin'){            // ทางลัดสำหรับครู: เปิดหน้า login ครู
+  if(raw.toLowerCase() === 'admin' || raw === '00000'){            // ทางลัดสำหรับครู: เปิดหน้า login ครู
     $('#code').value = '';
     if(!TEACHER_URL){ err.textContent = 'ยังไม่ได้ตั้งค่าลิงก์ระบบ (ไฟล์ config.js)'; err.classList.remove('hidden'); return; }
     window.open(TEACHER_URL, '_top');
