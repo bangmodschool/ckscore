@@ -42,6 +42,8 @@
   .grade.fail b{color:var(--no)}
   .grade .fail-msg{color:var(--no);font-weight:700;margin-top:2px}
   .sum td{font-weight:700;border-bottom:0;background:#f8fafc}
+  tbody tr:not(.sum):not(.empty):hover>td{background:#e3edff}
+  tbody tr:not(.sum):not(.empty):hover>td:first-child{box-shadow:inset 3px 0 0 #2563eb}
   .grade{margin-top:14px;text-align:center;padding:14px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0}
   .grade b{font-size:34px;color:var(--ok);display:block;line-height:1.2}
   .empty{color:var(--mute);text-align:center;padding:14px 0}
