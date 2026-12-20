@@ -636,13 +636,16 @@ function updateStatus(){
 }
 
 /* ---------- ตารางผลการตรวจ ---------- */
+// ครูลงคะแนน (มากกว่า 0) ให้งานนั้นแล้ว = นับว่าส่งงานแล้ว แม้ไม่พบในชีต (เช่น ส่งเป็นกระดาษ/ส่งช่องทางอื่น)
+function gotScore(c, t, i){ const v = scoreOf(c, t.id, skey(c.students[i])); return v !== null && v > 0 ? v : null; }
+const renderTableSoon = debounce(() => { if(state.cur) renderTable(); }, 250);
 function renderTable(){
   const c = state.cur; if(!c) return;
   const T = c.tasks, R = c.results;
-  const okAt = (t, i) => { const r = R[t.id]; return !!(r && r.rows && r.rows[i] && r.rows[i].ok); };
-  const hasAny = T.some(t => R[t.id] && R[t.id].rows);
+  const okAt = (t, i) => !!(R[t.id] && R[t.id].rows && R[t.id].rows[i] && R[t.id].rows[i].ok) || gotScore(c, t, i) !== null;
+  const hasAny = T.some(t => (R[t.id] && R[t.id].rows) || c.students.some((_, i) => gotScore(c, t, i) !== null));
   let idx = c.students.map((_, i) => i);
-  if($('#onlyMissing').checked && hasAny) idx = idx.filter(i => T.some(t => R[t.id] && R[t.id].rows && !okAt(t, i)));
+  if($('#onlyMissing').checked && hasAny) idx = idx.filter(i => T.some(t => ((R[t.id] && R[t.id].rows) || gotScore(c, t, i) !== null) && !okAt(t, i)));
 
   const hasId = c.students.some(s => s.id);
   let h = '<thead><tr><th class="c">เลขที่</th>' + (hasId ? '<th>รหัส</th>' : '') + '<th>ชื่อ - นามสกุล</th>';
@@ -660,12 +663,15 @@ function renderTable(){
     T.forEach(t => {
       const r = R[t.id], row = r && r.rows && r.rows[i];
       const fl = c.flash.has(t.id + '|' + i) ? ' flash' : '';
+      const gs = gotScore(c, t, i);
+      if(!row && gs !== null){ checked++; done++; cells += `<td class="c"><div class="mark ok${fl}" data-tip="ครูลงคะแนนแล้ว (${gs} คะแนน)">✓</div></td>`; return; }
       if(!row){
         const waiting = c.loading[t.id] > 0;
         cells += `<td class="c"><div class="mark ${waiting ? 'wait' : 'na'}" data-tip="${waiting ? 'กำลังตรวจ...' : 'ยังไม่มีข้อมูล'}">${waiting ? '…' : '–'}</div></td>`;
         return;
       }
       checked++;
+      if(!row.ok && gs !== null){ done++; cells += `<td class="c"><div class="mark ok${fl}" data-tip="ไม่พบในชีต แต่ครูลงคะแนนแล้ว (${gs} คะแนน)">✓</div></td>`; return; }
       if(row.ok){
         done++;
         let tip = row.ts ? 'ส่งเมื่อ ' + fmtThai(row.ts) : 'พบข้อมูลการส่ง (ไม่พบคอลัมน์วันเวลา)';
@@ -684,7 +690,8 @@ function renderTable(){
     f = '<tfoot><tr><td></td>' + (hasId ? '<td></td>' : '') + '<td>จำนวนที่ส่งแล้ว</td>';
     T.forEach(t => {
       const rows = R[t.id] && R[t.id].rows;
-      f += `<td class="c">${rows ? rows.filter(x => x.ok).length + '/' + rows.length : '–'}</td>`;
+      const anyScore = c.students.some((_, i) => gotScore(c, t, i) !== null);
+      f += `<td class="c">${rows || anyScore ? c.students.filter((_, i) => okAt(t, i)).length + '/' + c.students.length : '–'}</td>`;
     });
     f += '<td></td></tr></tfoot>';
   }
@@ -761,6 +768,7 @@ function renderScores(){
   fitWrap($('#scoreTbl'));
   updateTermInfo();
   renderPublish();
+  renderTableSoon();
 }
 
 // พิมพ์/แก้คะแนน -> อัปเดตทันที + บันทึกอัตโนมัติ
@@ -785,6 +793,7 @@ $('#scoreTbl').addEventListener('input', e => {
   const tt = tr.querySelector('td.tot'); tt.textContent = any ? total : 0; tt.classList.toggle('zero', !any || total === 0);
   updateTermInfo();
   queueSave(c, t, k, val);
+  renderTableSoon();
 });
 
 // คลุมค่าเดิมไว้ตอนโฟกัส พิมพ์ทับได้ทันที / Enter (หรือ ↓) ลงช่องถัดไปในคอลัมน์เดียวกัน / Shift+Enter (หรือ ↑) ขึ้น
@@ -821,7 +830,9 @@ function setSaveStatus(s){
   { const b = document.getElementById('scSt'); if(b){ b.className = 'sc-st ' + s; b.textContent = s === 'saving' ? '⏳ กำลังบันทึก...' : s === 'saved' ? '✓ บันทึกทุกรายการลงระบบแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ — กำลังลองใหม่อัตโนมัติ (อย่าปิดหน้านี้)' : ''; } }
   $('#saveStatus').textContent = s === 'saving' ? '⏳ กำลังบันทึก...' : s === 'saved' ? '✓ บันทึกแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ กำลังลองใหม่...' : '';
 }
+let localVer = 0;
 function queueSave(cls, t, k, v){
+  localVer++;
   pend.set(cls.name + '\u0001' + t + '\u0001' + k, { cls: cls.name, t, k, v });
   setSaveStatus('saving');
   clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 350);
@@ -1267,7 +1278,7 @@ function printReport(kind){
   const T = c.tasks, R = c.results;
   if(kind === 'results'){
     title = 'รายงานการส่งงาน';
-    const okAt = (tk, k) => { const r = R[tk.id]; return r && r.rows && r.rows[k] ? !!r.rows[k].ok : null; };
+    const okAt = (tk, k) => { const r = R[tk.id]; if(gotScore(c, tk, k) !== null) return true; return r && r.rows && r.rows[k] ? !!r.rows[k].ok : null; };
     cols = T.map((tk, n) => ({ label: taskNoLabel([n + 1]), sub: '' }));
     body = order.map(k => {
       const s = c.students[k]; let done = 0, chk = 0;
@@ -1573,6 +1584,33 @@ async function startApp(){
     else openClass(state.classes[0].name);
   }catch(e){ if(auth.token) toast(e.message || e, true); }
 }
+/* ---------- ซิงก์คะแนนข้ามอุปกรณ์ (ลงคะแนนจากมือถือ -> จอคอมเห็นเองอัตโนมัติ) ---------- */
+let lastActive = Date.now(), syncBusy = false;
+['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(ev => window.addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true }));
+async function syncScores(){
+  const c = state.cur;
+  if(!c || !auth.token || syncBusy || document.hidden) return;
+  if($('#appView').classList.contains('hidden')) return;
+  if(Date.now() - lastActive > 15 * 60 * 1000) return;            // ไม่มีใครใช้งานแล้ว: หยุดถาม (ให้ session หมดอายุตามปกติ)
+  if(pend.size || inflight > 0) return;                           // มีคะแนนค้างส่งอยู่ ไม่ซิงก์ทับ
+  syncBusy = true;
+  const ver = localVer;
+  try{
+    const d = await run('getClass', c.name);
+    if(state.cur !== c || pend.size || inflight > 0 || ver !== localVer) return;   // ระหว่างรอมีการแก้ในเครื่องนี้: ทิ้งผลนี้
+    const a = JSON.stringify(c.scores), b = JSON.stringify(d.scores || {});
+    const sa = JSON.stringify(c.snaps), sb = JSON.stringify(d.snaps || {});
+    if(a === b && sa === sb) return;
+    const ae = document.activeElement;
+    if(ae && ae.matches && ae.matches('input.sc')) return;        // กำลังพิมพ์ในช่อง: รอบหน้าค่อยอัปเดต
+    c.scores = d.scores || {}; c.snaps = d.snaps || {};
+    renderScores();
+    if(!$('#scorer').classList.contains('hidden') && SCR.step === 3) scorerRender();   // หน้าลงคะแนนที่เปิดอยู่ อัปเดตสีปุ่มเลขที่
+  }catch(e){} finally{ syncBusy = false; }
+}
+setInterval(syncScores, 5000);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) syncScores(); });
+
 (async function boot(){
   showLogin('');
   try{
