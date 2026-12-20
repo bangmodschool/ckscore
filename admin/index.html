@@ -123,6 +123,9 @@
   .sc-quick button:active{background:#dbeafe;border-color:var(--primary)}
   .sc-quick button.on{background:var(--primary);border-color:var(--primary);color:#fff}
   .sc-quick button.z{color:#b91c1c}.sc-quick button.z.on{color:#fff;background:#dc2626;border-color:#dc2626}
+  #scVal.saving{border-color:#f59e0b;background:#fffbeb}
+  #scVal.flash-ok{background:#bbf7d0;border-color:#16a34a;color:#14532d}
+  #scVal.flash-bad{background:#fecaca;border-color:#dc2626;color:#7f1d1d}
   .sc-msg{min-height:26px;text-align:center;font-weight:600;color:#15803d}
   .sc-msg.err{color:var(--no)}
   .sc-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:8px}
@@ -833,7 +836,8 @@ function setSaveStatus(s){
 let localVer = 0;
 function queueSave(cls, t, k, v){
   localVer++;
-  pend.set(cls.name + '\u0001' + t + '\u0001' + k, { cls: cls.name, t, k, v });
+  const pk = cls.name + '\u0001' + t + '\u0001' + k, prev = pend.get(pk);
+  pend.set(pk, { cls: cls.name, t, k, v, waiters: prev && prev.waiters ? prev.waiters : [] });   // ผู้รอผลของค่าเก่าในช่องนี้ ย้ายไปรอค่าใหม่
   setSaveStatus('saving');
   clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 350);
 }
@@ -847,10 +851,12 @@ function flushSaves(){
       items.forEach(i => (byCls[i.cls] = byCls[i.cls] || []).push({ t: i.t, k: i.k, v: i.v }));
       try{
         for(const name of Object.keys(byCls)) await run('setScores', name, byCls[name]);
+        items.forEach(i => { (i.waiters || []).splice(0).forEach(w => { try{ w(true); }catch(_){} }); });   // แจ้งว่าบันทึกสำเร็จจริง
         if(!pend.size && inflight === 1) setSaveStatus('saved');
       }catch(e){
         // บันทึกไม่สำเร็จ: ใส่กลับเข้าคิวแล้วลองใหม่อัตโนมัติ (ไม่ทับค่าที่เพิ่งแก้ใหม่กว่า)
-        items.forEach(i => { const key = i.cls + '\u0001' + i.t + '\u0001' + i.k; if(!pend.has(key)) pend.set(key, i); });
+        items.forEach(i => { (i.waiters || []).slice().forEach(w => { try{ w(false); }catch(_){} }); });       // แจ้งว่ายังไม่สำเร็จ (ผู้รอยังอยู่ จะได้รับแจ้งอีกครั้งเมื่อสำเร็จ)
+        items.forEach(i => { const key = i.cls + '\u0001' + i.t + '\u0001' + i.k; if(!pend.has(key)) pend.set(key, i); else if(i.waiters && i.waiters.length){ const n = pend.get(key); n.waiters = (n.waiters || []).concat(i.waiters); } });
         setSaveStatus('error');
         clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 3000);
       }
@@ -1451,43 +1457,67 @@ function scorerStudent(c){
   </div>`;
   const inp = $('#scVal'), msg = $('#scMsg');
   const parse = () => { const r = inp.value.trim().replace(',', '.'); if(r === '') return null; const n = Number(r); return isFinite(n) && n >= 0 && n <= FULL ? n : NaN; };
-  const doSave = v => {
-    scorerSave(c, k, v);
-    inp.value = String(v); inp.classList.remove('bad');
+  let seq = 0, finished = false;
+  // บันทึกค่า แล้วรอผลจริงจากเซิร์ฟเวอร์: สำเร็จ = ช่องคะแนนเขียววาบ (แล้วไปต่อตามที่ตั้งไว้) / ไม่สำเร็จ = ช่องแดง
+  const doSave = (v, nav) => {
+    const my = ++seq; finished = false;
+    inp.value = String(v); inp.classList.remove('bad', 'flash-ok', 'flash-bad'); inp.classList.add('saving');
     $('#scBody').querySelectorAll('.sc-quick button').forEach(b => b.classList.toggle('on', Number(b.dataset.v) === v));
-    msg.className = 'sc-msg'; msg.textContent = `เลขที่ ${s.no} = ${v}`;
+    msg.className = 'sc-msg'; msg.textContent = `⏳ กำลังบันทึก เลขที่ ${s.no} = ${v}`;
+    scorerSave(c, k, v, ok => {
+      if(my !== seq || finished || SCR.step !== 4 || SCR.idx === -1 || !document.body.contains(inp)) return;   // ผ่านไปแล้ว/เปลี่ยนคนแล้ว
+      inp.classList.remove('saving');
+      if(ok){
+        finished = true;
+        inp.classList.remove('flash-bad'); inp.classList.add('flash-ok');
+        msg.className = 'sc-msg'; msg.textContent = `✓ บันทึกแล้ว เลขที่ ${s.no} = ${v}`;
+        if(nav === 'grid') setTimeout(() => { if(my === seq && SCR.step === 4){ SCR.step = 3; scorerRender(); } }, 380);
+        else if(nav === 'next') setTimeout(() => { if(my === seq && SCR.step === 4) move(1); }, 380);
+        else setTimeout(() => inp.classList.remove('flash-ok'), 700);
+      } else {
+        inp.classList.remove('flash-ok'); inp.classList.add('flash-bad');
+        msg.className = 'sc-msg err'; msg.textContent = '✗ บันทึกไม่สำเร็จ — ยังไม่ได้ลงคะแนน กำลังลองใหม่อัตโนมัติ (อย่าออกจากหน้านี้)';
+      }
+    });
   };
   const move = d => { const order = studentOrder(c), p = order.indexOf(SCR.idx) + d;
     if(p < 0) return; if(p >= order.length){ SCR.step = 3; toast('ลงครบทุกคนในลำดับแล้ว'); return scorerRender(); }
     SCR.idx = order[p]; scorerRender(); };
+  const navMode = () => SCR.auto ? 'next' : 'grid';                // เปิดไปคนถัดไปอัตโนมัติ = ไปคนถัดไป / ปิด = กลับหน้าเลือกเลขที่
   $('#scBody').querySelectorAll('.sc-quick button').forEach(b => b.onclick = () => {
-    clearTimeout(SCR.timer); doSave(Number(b.dataset.v));
-    if(SCR.auto) SCR.timer = setTimeout(() => move(1), 380);
+    clearTimeout(SCR.timer);
+    const v = Number(b.dataset.v);
+    if(SCR.auto){ doSave(v, null); SCR.timer = setTimeout(() => move(1), 380); }   // ไปคนถัดไปทันที ไม่รอเซิร์ฟเวอร์ (สถานะแดงบนแถบด้านบนถ้าล้มเหลว)
+    else doSave(v, 'grid');
   });
   inp.addEventListener('focus', () => setTimeout(() => inp.select(), 0));
   inp.addEventListener('input', () => {
-    clearTimeout(SCR.timer);
+    clearTimeout(SCR.timer); inp.classList.remove('flash-ok', 'flash-bad');
     const v = parse();
     if(Number.isNaN(v)){ inp.classList.add('bad'); msg.className = 'sc-msg err'; msg.textContent = `กรอกตัวเลข 0–${FULL}`; return; }
     inp.classList.remove('bad'); msg.textContent = '';
-    if(v !== null) SCR.timer = setTimeout(() => doSave(v), 700);          // พิมพ์แล้วบันทึกเอง (ไม่เลื่อนไปคนถัดไป)
+    if(v !== null) SCR.timer = setTimeout(() => doSave(v, null), 700);    // พิมพ์แล้วบันทึกเอง (ยังไม่ย้ายหน้า เผื่อพิมพ์ต่อ)
   });
   const saveNext = () => { clearTimeout(SCR.timer); const v = parse();
     if(Number.isNaN(v) || v === null){ inp.classList.add('bad'); msg.className = 'sc-msg err'; msg.textContent = `กรอกตัวเลข 0–${FULL} หรือกดปุ่มคะแนน`; return; }
-    doSave(v); setTimeout(() => move(1), 200); };
+    doSave(v, navMode()); };
   inp.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); saveNext(); } });
   $('#scSave').onclick = saveNext;
   $('#scPrev').onclick = () => { clearTimeout(SCR.timer); move(-1); };
   $('#scNext').onclick = () => { clearTimeout(SCR.timer); move(1); };
   $('#scGrid').onclick = () => { clearTimeout(SCR.timer); SCR.step = 3; scorerRender(); };
-  $('#scAuto').onchange = e => { SCR.auto = e.target.checked; };
+  const lbl = () => { $('#scSave').textContent = SCR.auto ? 'บันทึกและถัดไป ▶' : 'บันทึกและกลับไปเลือกเลขที่'; };
+  lbl();
+  $('#scAuto').onchange = e => { SCR.auto = e.target.checked; lbl(); };
 }
 // บันทึกคะแนน: ผ่านช่องในตารางคะแนนเพื่อให้ผลรวม/ไฮไลต์เหลือง-ฟ้า/บันทึกอัตโนมัติทำงานเหมือนการกรอกในตาราง
-function scorerSave(c, k, v){
-  const t = SCR.task;
+function scorerSave(c, k, v, onResult){
+  const t = SCR.task, key = c.name + '\u0001' + t + '\u0001' + k;
   const el = [...document.querySelectorAll('#scoreTbl input.sc')].find(i => i.dataset.t === t && i.dataset.k === k);
   if(el && state.cur === c) { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }
   else { c.scores[t] = c.scores[t] || {}; c.scores[t][k] = v; queueSave(c, t, k, v); }
+  const it = pend.get(key);
+  if(it && onResult){ it.waiters = it.waiters || []; it.waiters.push(onResult); }
   flushSaves();                                                   // ส่งขึ้นระบบทันที ไม่รอหน่วงเวลา
 }
 $('#btnScorer').onclick = scorerOpen;
