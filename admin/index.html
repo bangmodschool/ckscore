@@ -40,8 +40,14 @@
   @media(max-width:640px){.task{grid-template-columns:1fr}}
   .tablewrap{overflow:visible;border:1px solid var(--line);border-radius:10px}
   @media(max-width:900px){.tablewrap{overflow-x:auto}}
-  .tablewrap.xscroll{overflow-x:auto}
-  .tablewrap.xscroll table{min-width:max-content}   /* งานเกิน 10 ช่อง: เลื่อนซ้าย-ขวาในกรอบ ไม่ล้นหน้า */
+  /* ตารางกว้างเกินกรอบ: 1) บีบช่องให้แคบลงก่อน 2) ถ้ายังไม่พอ เลื่อนซ้าย-ขวาในกรอบ (แถบเลื่อนอยู่ล่างกรอบที่มองเห็นได้) */
+  .tablewrap.compact th,.tablewrap.compact td{padding:7px 3px}
+  .tablewrap.compact th{white-space:normal;line-height:1.25;font-size:12px}
+  .tablewrap.compact th.c{padding:7px 2px}
+  .tablewrap.compact input.sc{width:46px;padding:6px 1px}
+  .tablewrap.compact .mark{min-width:42px}
+  .tablewrap.xscroll{overflow:auto;max-height:78vh}
+  .tablewrap.xscroll table{min-width:max-content}
   select{font-family:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:#fff}
   .sw{position:relative;display:inline-block;width:42px;height:24px;flex:none;cursor:pointer}
   .sw input{opacity:0;width:0;height:0;position:absolute}
@@ -63,6 +69,12 @@
   .tabpane.hidden{display:none!important}
   table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
   th,td{padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+  /* ไฮไลต์แถวที่เมาส์ชี้ (ทุกตาราง/ทุกแถว) */
+  tbody tr:hover>td{background:#e3edff}
+  tbody tr:hover>td:first-child{box-shadow:inset 3px 0 0 var(--primary)}
+  .prm,.task{transition:background .08s,box-shadow .08s}
+  .prm:hover{background:#eef4ff;border-color:#93b4f5}
+  .task:hover{background:#eef4ff;box-shadow:-6px 0 0 #eef4ff,6px 0 0 #eef4ff;border-radius:6px}
   thead th{position:sticky;top:0;background:#f9fafb;z-index:2;font-weight:600}
   td.c,th.c{text-align:center}
   .mark{display:flex;align-items:center;justify-content:center;min-width:64px;height:32px;border-radius:6px;font-weight:700;font-size:16px;cursor:default}
@@ -308,10 +320,20 @@ const REFRESH_MS = 30000;
 const state = { classes: [], store: {}, cur: null }; // store: ข้อมูลทุกห้องเก็บในหน้าเว็บ สลับห้องได้ทันที
 /* ---------- แท็บย่อยของห้อง ---------- */
 let curTab = 'results';
+function fitWrap(t){
+  const w = t.parentElement;
+  w.classList.remove('compact', 'xscroll');
+  if(!w.clientWidth) return;                                   // แท็บยังซ่อนอยู่ วัดไม่ได้ จะวัดใหม่ตอนเปิดแท็บ
+  if(t.offsetWidth > w.clientWidth + 1) w.classList.add('compact');
+  if(t.offsetWidth > w.clientWidth + 1) w.classList.add('xscroll');
+}
+function fitWraps(){ ['#tbl', '#scoreTbl'].forEach(s => { const t = document.querySelector(s); if(t && t.rows.length) fitWrap(t); }); }
+window.addEventListener('resize', debounce(fitWraps, 150));
 function setTab(name){
   curTab = name;
   document.querySelectorAll('#classTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('hidden', p.id !== 'pane-' + name));
+  fitWraps();
 }
 document.getElementById('classTabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if(b) setTab(b.dataset.tab); });
 const FULL = 10;                            // คะแนนเต็มต่อหัวข้อ
@@ -614,7 +636,7 @@ function renderTable(){
     f += '<td></td></tr></tfoot>';
   }
   $('#tbl').innerHTML = h + b + f;
-  { const t = $('#tbl'), w = t.parentElement; w.classList.toggle('xscroll', c.tasks.length > 10); if(!w.classList.contains('xscroll') && t.offsetWidth > w.clientWidth + 1) w.classList.add('xscroll'); }   // เกิน 10 งาน หรือกว้างเกินกรอบ: ให้เลื่อนซ้าย-ขวา
+  fitWrap($('#tbl'));
   c.flash.clear();
 }
 
@@ -683,7 +705,7 @@ function renderScores(){
   });
   h += '</tbody>';
   $('#scoreTbl').innerHTML = h;
-  { const t = $('#scoreTbl'), w = t.parentElement; w.classList.toggle('xscroll', c.tasks.length > 10); if(!w.classList.contains('xscroll') && t.offsetWidth > w.clientWidth + 1) w.classList.add('xscroll'); }   // เกิน 10 งาน หรือกว้างเกินกรอบ: ให้เลื่อนซ้าย-ขวา
+  fitWrap($('#scoreTbl'));
   updateTermInfo();
   renderPublish();
 }
