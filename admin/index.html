@@ -40,6 +40,8 @@
   @media(max-width:640px){.task{grid-template-columns:1fr}}
   .tablewrap{overflow:visible;border:1px solid var(--line);border-radius:10px}
   @media(max-width:900px){.tablewrap{overflow-x:auto}}
+  .tablewrap.xscroll{overflow-x:auto}
+  .tablewrap.xscroll table{min-width:max-content}   /* งานเกิน 10 ช่อง: เลื่อนซ้าย-ขวาในกรอบ ไม่ล้นหน้า */
   select{font-family:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:#fff}
   .sw{position:relative;display:inline-block;width:42px;height:24px;flex:none;cursor:pointer}
   .sw input{opacity:0;width:0;height:0;position:absolute}
@@ -612,6 +614,7 @@ function renderTable(){
     f += '<td></td></tr></tfoot>';
   }
   $('#tbl').innerHTML = h + b + f;
+  { const t = $('#tbl'), w = t.parentElement; w.classList.toggle('xscroll', c.tasks.length > 10); if(!w.classList.contains('xscroll') && t.offsetWidth > w.clientWidth + 1) w.classList.add('xscroll'); }   // เกิน 10 งาน หรือกว้างเกินกรอบ: ให้เลื่อนซ้าย-ขวา
   c.flash.clear();
 }
 
@@ -680,6 +683,7 @@ function renderScores(){
   });
   h += '</tbody>';
   $('#scoreTbl').innerHTML = h;
+  { const t = $('#scoreTbl'), w = t.parentElement; w.classList.toggle('xscroll', c.tasks.length > 10); if(!w.classList.contains('xscroll') && t.offsetWidth > w.clientWidth + 1) w.classList.add('xscroll'); }   // เกิน 10 งาน หรือกว้างเกินกรอบ: ให้เลื่อนซ้าย-ขวา
   updateTermInfo();
   renderPublish();
 }
@@ -1209,12 +1213,13 @@ function printReport(kind){
     legend = 'ช่องที่ยังไม่มีคะแนนนับเป็น 0';
   }
   // ---- จัดหน้า A4: คอลัมน์รายการ (งาน/คะแนน) กว้างเท่ากันทุกช่อง ชื่อ-นามสกุลแบ่งพื้นที่ที่เหลือ ----
-  const nC = cols.length, fixedMm = 14 + (hasId ? 24 : 0), NAME_MIN = 32, TASK_MIN = 9;
-  const landscape = fixedMm + 2 * NAME_MIN + nC * TASK_MIN > 186;      // ถ้าคอลัมน์มากเกินกว่าแนวตั้งรับได้ ค่อยใช้แนวนอน
-  const innerMm = (landscape ? 297 : 210) - 24;
-  const taskMm = Math.max(TASK_MIN, Math.min(20, (innerMm - fixedMm - 54) / nC));
+  const nC = cols.length, fixedMm = 14 + (hasId ? 24 : 0);
+  const landscape = false;                                   // รายงานเป็นแนวตั้ง A4 เสมอ
+  const innerMm = 210 - 20;
+  const taskMm = Math.max(7, Math.min(20, (innerMm - fixedMm - 56) / nC));   // ทุกคอลัมน์รายการกว้างเท่ากัน แคบลงตามจำนวน
+  const vert = taskMm < 13;                                  // แคบมาก: หัวคอลัมน์เป็นแนวตั้ง
   const colgroup = `<colgroup><col style="width:14mm">${hasId ? '<col style="width:24mm">' : ''}<col>${cols.map(() => `<col style="width:${taskMm.toFixed(2)}mm">`).join('')}</colgroup>`;
-  const head = `<tr><th class="c nw">เลขที่</th>${hasId ? '<th class="c nw">รหัสนักเรียน</th>' : ''}<th>ชื่อ - นามสกุล</th>${cols.map(x => `<th class="c th2">${taskMm < 14 ? x.label.replace('งานที่ ', 'งานที่<br>') : x.label}${x.sub ? `<div class="fs">${x.sub}</div>` : ''}</th>`).join('')}</tr>`;
+  const head = `<tr><th class="c nw">เลขที่</th>${hasId ? '<th class="c nw">รหัสนักเรียน</th>' : ''}<th>ชื่อ - นามสกุล</th>${cols.map(x => vert ? `<th class="vt"><div>${x.label}${x.sub ? ' &nbsp;' + x.sub : ''}</div></th>` : `<th class="c th2">${x.label}${x.sub ? `<div class="fs">${x.sub}</div>` : ''}</th>`).join('')}</tr>`;
   const now = new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'long', timeStyle: 'short' });
   const doc = `<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>${esc(title)} ${esc(c.name)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
@@ -1222,7 +1227,7 @@ function printReport(kind){
 @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:#fff;color:#000}
-body{font-family:'Sarabun','TH Sarabun New','TH SarabunPSK',Tahoma,sans-serif;padding:10mm 12mm;font-size:12pt;line-height:1.3}
+body{font-family:'Sarabun','TH Sarabun New','TH SarabunPSK',Tahoma,sans-serif;padding:8mm 10mm;font-size:12pt;line-height:1.3}
 h1{font-size:18pt;text-align:center;margin:0 0 3mm;line-height:1.2}
 .l{text-align:center;margin:0 0 1mm;font-size:12pt}
 .l span{margin:0 8mm}
@@ -1235,9 +1240,11 @@ th{font-weight:700;white-space:normal;padding:1mm .8mm}
 td.ok{font-weight:700}
 td.z,td.no{font-weight:700;background:#f4b6b6;color:#7f1d1d}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.vt{padding:1.2mm 0;vertical-align:bottom;font-weight:700;white-space:nowrap;font-size:.92em;text-align:left}
+.vt div{writing-mode:vertical-rl;transform:rotate(180deg);margin:0 auto;line-height:1.1;white-space:nowrap}
 .th2{font-size:.92em;white-space:nowrap}
 .fs{font-weight:400;font-size:.88em;white-space:nowrap}
-tr.sum td{font-weight:700;background:#f3f3f3}
+tr.sum td{font-weight:700;background:#f3f3f3;font-size:.85em}
 thead{display:table-header-group}
 tr{page-break-inside:avoid}
 .note{margin-top:2.5mm;font-size:10pt}
@@ -1265,13 +1272,13 @@ tr{page-break-inside:avoid}
     let r = 9;
     const apply = () => {
       const px = r * MM;
-      const fpt = Math.max(8, Math.min(13, px * 0.75 / 1.3));
+      const fpt = Math.max(7.5, Math.min(13, px * 0.75 / 1.3));
       d.querySelector('table').style.fontSize = fpt + 'pt';
       rows.forEach(x => { x.style.height = px + 'px'; });
     };
     apply();
     const over = () => d.body.scrollHeight > pageH - 2;
-    while(over() && r > 3.6){   // ต่ำกว่านี้อ่านยาก จึงยอมแบ่งเป็นหลายหน้า (หัวตารางซ้ำทุกหน้า) แทนการบีบจนเล็กเกินไป
+    while(over() && r > 3.0){   // ต่ำกว่านี้อ่านยาก จึงยอมแบ่งเป็นหลายหน้า (หัวตารางซ้ำทุกหน้า) แทนการบีบจนเล็กเกินไป
       r -= 0.1; apply(); }
     setTimeout(() => { w.focus(); w.print(); setTimeout(() => fr.remove(), 60000); }, 200);
   };
