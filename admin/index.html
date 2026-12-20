@@ -89,6 +89,49 @@
   @keyframes spin{to{transform:rotate(360deg)}}
   tfoot td{font-weight:600;background:#f9fafb;position:sticky;bottom:0}
   #tip{position:fixed;z-index:50;background:#111827;color:#fff;padding:6px 10px;border-radius:6px;font-size:13px;pointer-events:none;max-width:280px;display:none;line-height:1.4}
+  /* ===== หน้าลงคะแนนเต็มจอ (มือถือ/แท็บเล็ต) ===== */
+  #scorer{position:fixed;inset:0;z-index:100;background:#f4f6fb;display:flex;flex-direction:column;font-size:16px}
+  #scorer.hidden{display:none}
+  #scorer .sc-top{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fff;border-bottom:1px solid var(--line)}
+  #scorer .sc-top .ttl{flex:1;text-align:center;font-weight:700;font-size:17px;line-height:1.25}
+  #scorer .sc-top .ttl small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+  #scorer .sc-top button{min-height:44px;padding:8px 14px;font-size:15px}
+  #scorer .sc-body{flex:1;overflow:auto;padding:14px 12px 28px;-webkit-overflow-scrolling:touch}
+  #scorer .sc-inner{max-width:720px;margin:0 auto}
+  #scorer h3{margin:4px 0 12px;font-size:18px}
+  .sc-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .sc-big{min-height:64px;padding:10px;border-radius:12px;font-size:17px;font-weight:700;background:#fff;border:2px solid var(--line);text-align:center;line-height:1.3}
+  .sc-big small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+  .sc-big:active{border-color:var(--primary);background:#eff6ff}
+  .sc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:10px}
+  .sc-no{aspect-ratio:1/1;border-radius:12px;font-size:20px;font-weight:700;background:#fff;border:2px solid #cbd5e1;padding:0;display:flex;align-items:center;justify-content:center}
+  .sc-no.done{background:#dcfce7;border-color:#86efac;color:#166534}
+  .sc-no.zero{background:#fee2e2;border-color:#fca5a5;color:#b91c1c}
+  .sc-no.cur{outline:3px solid var(--primary)}
+  .sc-leg{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:0 0 12px}
+  .sc-leg i{display:inline-block;width:14px;height:14px;border-radius:4px;border:2px solid #cbd5e1;vertical-align:-2px;margin-right:4px;background:#fff}
+  .sc-leg i.d{background:#dcfce7;border-color:#86efac}.sc-leg i.z{background:#fee2e2;border-color:#fca5a5}
+  .sc-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+  .sc-card .no{font-size:15px;color:var(--mute)}
+  .sc-card .nm{font-size:24px;font-weight:700;margin:2px 0 4px;line-height:1.25}
+  .sc-old{margin:12px 0;padding:10px 12px;background:#fef3c7;border:1px solid #fcd34d;border-radius:10px;color:#92400e;font-weight:600}
+  #scVal{width:100%;font-size:34px;text-align:center;padding:12px;border:2px solid #cbd5e1;border-radius:12px;font-family:inherit;margin:12px 0 4px}
+  #scVal:focus{outline:3px solid #bfdbfe;border-color:var(--primary)}
+  #scVal.bad{border-color:var(--no);background:var(--no-bg)}
+  .sc-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+  .sc-quick button{min-height:62px;font-size:24px;font-weight:700;border-radius:12px;border:2px solid #cbd5e1;background:#fff;padding:0}
+  .sc-quick button:active{background:#dbeafe;border-color:var(--primary)}
+  .sc-quick button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+  .sc-quick button.z{color:#b91c1c}.sc-quick button.z.on{color:#fff;background:#dc2626;border-color:#dc2626}
+  .sc-msg{min-height:26px;text-align:center;font-weight:600;color:#15803d}
+  .sc-msg.err{color:var(--no)}
+  .sc-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:8px}
+  .sc-nav button{min-height:52px;font-size:16px;border-radius:12px}
+  #scorer .sc-st{padding:6px 12px;font-size:14px;font-weight:600;text-align:center;background:#f8fafc;border-bottom:1px solid var(--line);color:#15803d;min-height:30px}
+  #scorer .sc-st.saving{color:#92400e;background:#fffbeb}
+  #scorer .sc-st.error{color:#fff;background:#dc2626}
+  .sc-auto{display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--mute);font-size:14px}
+  .sc-auto input{width:20px;height:20px}
   #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:60}
   #toast.bad{background:var(--no)}
   .preview{font-size:13px;color:var(--mute);margin-top:6px}
@@ -147,6 +190,7 @@
     <h1 style="margin:0">📋 ตรวจการส่งงาน</h1>
     <span id="termBadge" class="chip active" style="font-size:14px;font-weight:600"></span>
     <div class="spacer"></div>
+    <button class="primary" id="btnScorer" title="ลงคะแนนทีละคนผ่านมือถือ/แท็บเล็ต">✍ ลงคะแนน</button>
     <button id="btnPw">🔑 เปลี่ยนรหัสผ่าน</button>
     <button id="btnLogout">ออกจากระบบ</button>
   </div>
@@ -311,6 +355,15 @@
 </div>
 
 <div id="tip"></div>
+<div id="scorer" class="hidden" role="dialog" aria-label="ลงคะแนน">
+  <div class="sc-top">
+    <button id="scBack">‹ ย้อนกลับ</button>
+    <div class="ttl" id="scTitle">ลงคะแนน</div>
+    <button id="scClose">✕ ปิด</button>
+  </div>
+  <div class="sc-st" id="scSt"></div>
+  <div class="sc-body"><div class="sc-inner" id="scBody"></div></div>
+</div>
 <div id="toast"></div>
 
 <script src="../config.js"></script>
@@ -765,6 +818,7 @@ $('#scoreTbl').addEventListener('keydown', e => {
 const pend = new Map();
 let pendTimer = null, chain = Promise.resolve(), inflight = 0;
 function setSaveStatus(s){
+  { const b = document.getElementById('scSt'); if(b){ b.className = 'sc-st ' + s; b.textContent = s === 'saving' ? '⏳ กำลังบันทึก...' : s === 'saved' ? '✓ บันทึกทุกรายการลงระบบแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ — กำลังลองใหม่อัตโนมัติ (อย่าปิดหน้านี้)' : ''; } }
   $('#saveStatus').textContent = s === 'saving' ? '⏳ กำลังบันทึก...' : s === 'saved' ? '✓ บันทึกแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ กำลังลองใหม่...' : '';
 }
 function queueSave(cls, t, k, v){
@@ -1310,6 +1364,126 @@ tr{page-break-inside:avoid}
 $('#btnPrintR').onclick = () => printReport('results');
 $('#btnPrintS').onclick = () => printReport('scores');
 
+/* ---------- หน้าลงคะแนนเต็มจอ (ลงทีละคน) ---------- */
+const SCR = { step: 1, cls: null, task: null, idx: -1, auto: true, timer: null };
+const scEl = () => $('#scorer');
+function scorerTaskOk(c, t){ return !!t.url || Object.keys(c.scores[t.id] || {}).length > 0; }   // งานที่ตั้งไว้แล้ว = มีลิงก์ หรือมีคะแนนอยู่
+function scorerOpen(){
+  if(!state.classes.length) return toast('ยังไม่มีห้องเรียน', true);
+  SCR.step = 1; SCR.cls = null; SCR.task = null; SCR.idx = -1;
+  scEl().classList.remove('hidden'); document.body.style.overflow = 'hidden';
+  scorerRender();
+}
+async function scorerClose(){
+  clearTimeout(SCR.timer);
+  flushSaves();
+  try{ await chain; }catch(_){}
+  if(pend.size || inflight > 0){                                 // ยังบันทึกไม่ครบ: ไม่ปิด เพื่อไม่ให้คะแนนหาย
+    toast('ยังบันทึกไม่เสร็จ กรุณารอสักครู่ (ระบบกำลังลองใหม่)', true);
+    return;
+  }
+  scEl().classList.add('hidden'); document.body.style.overflow = '';
+  if(state.cur) renderScores();
+}
+function scorerBack(){
+  clearTimeout(SCR.timer);
+  if(SCR.step <= 1) return scorerClose();
+  SCR.step--; scorerRender();
+}
+function scorerRender(){
+  const body = $('#scBody'), c = SCR.cls ? state.store[SCR.cls] : null;
+  const title = (t, sub) => { $('#scTitle').innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : ''); };
+  $('#scBack').textContent = SCR.step <= 1 ? '‹ ออก' : '‹ ย้อนกลับ';
+  if(SCR.step === 1){
+    title('ลงคะแนน', 'ขั้นที่ 1: เลือกห้องเรียน');
+    body.innerHTML = '<h3>เลือกห้องเรียน</h3><div class="sc-list">' + state.classes.map(x =>
+      `<button class="sc-big" data-cls="${esc(x.name)}">ห้อง ${esc(x.name)}<small>${x.count} คน</small></button>`).join('') + '</div>';
+    body.querySelectorAll('[data-cls]').forEach(b => b.onclick = () => { SCR.cls = b.dataset.cls; openClass(SCR.cls); SCR.step = 2; scorerRender(); });
+  } else if(SCR.step === 2){
+    title('ห้อง ' + SCR.cls, 'ขั้นที่ 2: เลือกงานที่จะลงคะแนน');
+    const list = c.tasks.map((t, i) => ({ t, i })).filter(x => scorerTaskOk(c, x.t));
+    if(!list.length){ body.innerHTML = '<h3>ยังไม่มีงานที่ตั้งไว้</h3><p class="hint">ไปที่แท็บ "1. กำหนดลิงก์งาน" ของห้องนี้ เพื่อเพิ่มงานและวางลิงก์ก่อน</p>'; return; }
+    body.innerHTML = '<h3>เลือกงาน</h3><div class="sc-list">' + list.map(({ t, i }) => {
+      const done = c.students.filter(s => (c.scores[t.id] || {})[skey(s)] !== undefined).length;
+      return `<button class="sc-big" data-t="${esc(t.id)}">${esc(t.name || 'งานที่ ' + (i + 1))}<small>ลงแล้ว ${done}/${c.students.length} คน</small></button>`;
+    }).join('') + '</div>';
+    body.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { SCR.task = b.dataset.t; SCR.step = 3; scorerRender(); });
+  } else if(SCR.step === 3){
+    const ti = c.tasks.findIndex(t => t.id === SCR.task), tk = c.tasks[ti];
+    title(tk.name || 'งานที่ ' + (ti + 1), 'ห้อง ' + SCR.cls + ' • ขั้นที่ 3: เลือกเลขที่');
+    const sc = c.scores[SCR.task] || {};
+    const order = studentOrder(c);
+    body.innerHTML = `<h3>เลือกเลขที่</h3><div class="sc-leg"><span><i></i>ยังไม่ลง</span><span><i class="d"></i>ลงแล้ว</span><span><i class="z"></i>0 คะแนน</span></div><div class="sc-grid">` +
+      order.map(k => { const s = c.students[k], v = sc[skey(s)];
+        return `<button class="sc-no${v === undefined ? '' : v === 0 ? ' zero' : ' done'}${k === SCR.idx ? ' cur' : ''}" data-i="${k}">${esc(s.no)}</button>`; }).join('') + '</div>';
+    body.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { SCR.idx = Number(b.dataset.i); SCR.step = 4; scorerRender(); });
+  } else {
+    scorerStudent(c);
+  }
+}
+function scorerStudent(c){
+  const ti = c.tasks.findIndex(t => t.id === SCR.task), tk = c.tasks[ti];
+  const s = c.students[SCR.idx], k = skey(s);
+  const old = (c.scores[SCR.task] || {})[k];
+  $('#scTitle').innerHTML = esc(tk.name || 'งานที่ ' + (ti + 1)) + `<small>ห้อง ${esc(SCR.cls)} • ขั้นที่ 4: กรอกคะแนน</small>`;
+  const quick = []; for(let i = 0; i <= FULL; i++) quick.push(`<button data-v="${i}" class="${i === 0 ? 'z ' : ''}${old === i ? 'on' : ''}">${i}</button>`);
+  $('#scBody').innerHTML = `<div class="sc-card">
+    <div class="no">เลขที่ ${esc(s.no)}${s.id ? ' • ' + esc(s.id) : ''}</div>
+    <div class="nm">${esc(s.fn)} ${esc(s.ln)}</div>
+    ${old !== undefined && old !== 0 ? `<div class="sc-old">คะแนนเดิม: ${esc(old)} (กรอกหรือกดค่าใหม่เพื่อแก้ไข)</div>` : ''}
+    <input id="scVal" type="text" inputmode="decimal" autocomplete="off" placeholder="คะแนน (0–${FULL})" value="${old !== undefined && old !== 0 ? esc(old) : ''}">
+    <div class="sc-quick">${quick.join('')}</div>
+    <div class="sc-msg" id="scMsg"></div>
+    <button class="primary" id="scSave" style="width:100%;min-height:54px;font-size:18px;border-radius:12px">บันทึกและถัดไป ▶</button>
+    <div class="sc-nav" style="margin-top:12px"><button id="scPrev">◀ คนก่อนหน้า</button><button id="scGrid">เลือกเลขที่</button><button id="scNext">คนถัดไป ▶</button></div>
+    <label class="sc-auto"><input type="checkbox" id="scAuto" ${SCR.auto ? 'checked' : ''}> ไปคนถัดไปอัตโนมัติหลังกดคะแนน</label>
+  </div>`;
+  const inp = $('#scVal'), msg = $('#scMsg');
+  const parse = () => { const r = inp.value.trim().replace(',', '.'); if(r === '') return null; const n = Number(r); return isFinite(n) && n >= 0 && n <= FULL ? n : NaN; };
+  const doSave = v => {
+    scorerSave(c, k, v);
+    inp.value = String(v); inp.classList.remove('bad');
+    $('#scBody').querySelectorAll('.sc-quick button').forEach(b => b.classList.toggle('on', Number(b.dataset.v) === v));
+    msg.className = 'sc-msg'; msg.textContent = `เลขที่ ${s.no} = ${v}`;
+  };
+  const move = d => { const order = studentOrder(c), p = order.indexOf(SCR.idx) + d;
+    if(p < 0) return; if(p >= order.length){ SCR.step = 3; toast('ลงครบทุกคนในลำดับแล้ว'); return scorerRender(); }
+    SCR.idx = order[p]; scorerRender(); };
+  $('#scBody').querySelectorAll('.sc-quick button').forEach(b => b.onclick = () => {
+    clearTimeout(SCR.timer); doSave(Number(b.dataset.v));
+    if(SCR.auto) SCR.timer = setTimeout(() => move(1), 380);
+  });
+  inp.addEventListener('focus', () => setTimeout(() => inp.select(), 0));
+  inp.addEventListener('input', () => {
+    clearTimeout(SCR.timer);
+    const v = parse();
+    if(Number.isNaN(v)){ inp.classList.add('bad'); msg.className = 'sc-msg err'; msg.textContent = `กรอกตัวเลข 0–${FULL}`; return; }
+    inp.classList.remove('bad'); msg.textContent = '';
+    if(v !== null) SCR.timer = setTimeout(() => doSave(v), 700);          // พิมพ์แล้วบันทึกเอง (ไม่เลื่อนไปคนถัดไป)
+  });
+  const saveNext = () => { clearTimeout(SCR.timer); const v = parse();
+    if(Number.isNaN(v) || v === null){ inp.classList.add('bad'); msg.className = 'sc-msg err'; msg.textContent = `กรอกตัวเลข 0–${FULL} หรือกดปุ่มคะแนน`; return; }
+    doSave(v); setTimeout(() => move(1), 200); };
+  inp.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); saveNext(); } });
+  $('#scSave').onclick = saveNext;
+  $('#scPrev').onclick = () => { clearTimeout(SCR.timer); move(-1); };
+  $('#scNext').onclick = () => { clearTimeout(SCR.timer); move(1); };
+  $('#scGrid').onclick = () => { clearTimeout(SCR.timer); SCR.step = 3; scorerRender(); };
+  $('#scAuto').onchange = e => { SCR.auto = e.target.checked; };
+}
+// บันทึกคะแนน: ผ่านช่องในตารางคะแนนเพื่อให้ผลรวม/ไฮไลต์เหลือง-ฟ้า/บันทึกอัตโนมัติทำงานเหมือนการกรอกในตาราง
+function scorerSave(c, k, v){
+  const t = SCR.task;
+  const el = [...document.querySelectorAll('#scoreTbl input.sc')].find(i => i.dataset.t === t && i.dataset.k === k);
+  if(el && state.cur === c) { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }
+  else { c.scores[t] = c.scores[t] || {}; c.scores[t][k] = v; queueSave(c, t, k, v); }
+  flushSaves();                                                   // ส่งขึ้นระบบทันที ไม่รอหน่วงเวลา
+}
+$('#btnScorer').onclick = scorerOpen;
+$('#scClose').onclick = scorerClose;
+$('#scBack').onclick = scorerBack;
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && !scEl().classList.contains('hidden')) scorerClose(); });
+
 /* ---------- Tooltip ---------- */
 const tip = $('#tip');
 document.addEventListener('mouseover', e => {
@@ -1383,7 +1557,7 @@ setInterval(() => {
 document.addEventListener('visibilitychange', () => {
   if(!document.hidden && state.cur && !isLoading() && Date.now() - state.cur.lastRun > 10000) refreshAll();
 });
-window.addEventListener('beforeunload', e => { if(pend.size){ flushSaves(); e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if(pend.size || inflight > 0){ flushSaves(); e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('pagehide', () => { if(pend.size) flushSaves(); });
 document.addEventListener('visibilitychange', () => { if(document.hidden && pend.size) flushSaves(); });
 
