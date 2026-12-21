@@ -69,6 +69,16 @@
 
 <script src="config.js"></script>
 <script>
+/* ชื่อบนแท็บ + ไอคอน: ตั้งค่าได้ในไฟล์ config.js (TITLE_STUDENT / TITLE_ADMIN / ICON เป็นอีโมจิ หรือ ICON_URL เป็นลิงก์รูป) */
+(function(){
+  var C = window.APP_CONFIG || {};
+  document.title = C.TITLE_STUDENT || 'ตรวจสอบคะแนนเก็บ';
+  var link = document.querySelector('link[rel~="icon"]') || document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'icon' }));
+  if(C.ICON_URL){ link.href = C.ICON_URL; }
+  else { link.type = 'image/svg+xml'; link.href = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">' + (C.ICON || '📊') + '</text></svg>'); }
+})();
+</script>
+<script>
 const API_URL = String((window.APP_CONFIG && window.APP_CONFIG.API_URL) || '').trim();
 const TEACHER_URL = './admin/';
 // เรียก Apps Script (POST แบบ text/plain เพื่อไม่ต้องทำ preflight)
