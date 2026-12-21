@@ -332,7 +332,7 @@
     <div class="card" id="scoreCard">
       <div class="row" style="margin-bottom:6px">
         <h2 style="margin:0">คะแนนเก็บ</h2>
-        <span id="saveStatus"></span>
+        <span id="saveStatus"></span> <small style="color:#94a3b8" title="เลขเวอร์ชันของไฟล์หน้านี้">v21.15</small>
         <div class="spacer"></div>
         <button id="btnCsv" title="ดาวน์โหลดไฟล์ CSV เปิดใน Excel ได้">⬇ ส่งออก CSV</button>
         <button id="btnCopy" title="คัดลอกตารางไปวางใน Excel / Google Sheets">📋 คัดลอกตาราง</button>
@@ -827,10 +827,10 @@ $('#scoreTbl').addEventListener('keydown', e => {
 
 // คิวบันทึกอัตโนมัติ (รวมหลายช่องส่งทีเดียว)
 const pend = new Map();
-let pendTimer = null, chain = Promise.resolve(), inflight = 0;
+let pendTimer = null, inflight = 0;
 function setSaveStatus(s){
   { const b = document.getElementById('scSt'); if(b){ b.className = 'sc-st ' + s; b.textContent = s === 'saving' ? '⏳ กำลังบันทึก ' + (pend.size + inflightN) + ' ช่อง...' : s === 'saved' ? '✓ บันทึกทุกรายการลงระบบแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ — กำลังลองใหม่อัตโนมัติ (อย่าปิดหน้านี้)' : ''; } }
-  $('#saveStatus').textContent = s === 'saving' ? '⏳ กำลังบันทึก ' + (pend.size + inflightN) + ' ช่อง...' : s === 'saved' ? '✓ บันทึกแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ กำลังลองใหม่...' : '';
+  $('#saveStatus').textContent = s === 'saving' ? '⏳ กำลังบันทึก ' + (pend.size + inflightN) + ' ช่อง...' : s === 'saved' ? '✓ บันทึกแล้ว' + (lastMs ? ' (' + (lastMs / 1000).toFixed(1) + ' วินาที)' : '') : s === 'error' ? '⚠ บันทึกไม่สำเร็จ (' + lastErr + ') กำลังลองใหม่...' : '';
 }
 let localVer = 0, lastSaveDone = 0, lastEditAt = 0, inflightN = 0, failStreak = 0;
 /* ลำดับความสำคัญ: การบันทึกคะแนนมาก่อนเสมอ — การตรวจชีตอัตโนมัติ (ช้า เปิดชีตทีละไฟล์) จะรอจนบันทึกเสร็จและเงียบไป 8 วินาที
@@ -853,38 +853,57 @@ function queueSave(cls, t, k, v){
   const pk = cls.name + '\u0001' + t + '\u0001' + k, prev = pend.get(pk);
   pend.set(pk, { cls: cls.name, t, k, v, waiters: prev && prev.waiters ? prev.waiters : [] });   // ผู้รอผลของค่าเก่าในช่องนี้ ย้ายไปรอค่าใหม่
   setSaveStatus('saving');
-  clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 350);
+  clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 20);       // ส่งทันที (รวมการแก้ที่เกิดในจังหวะเดียวกันเท่านั้น)
+}
+/* บันทึกคะแนน: ส่งทันทีที่แก้ (ไม่หน่วง) ส่งได้พร้อมกันหลายคำขอ (สูงสุด 4) ช่องละไม่เกิน 1 คำขอในเวลาเดียวกัน
+   (ช่องเดียวกันที่แก้ซ้ำจะรอคำขอก่อนหน้าเสร็จ เพื่อไม่ให้ค่าเก่ามาทับค่าใหม่) ช่องที่ล้มเหลวจะถูกส่งใหม่เอง */
+const flying = new Set(); let reqActive = 0, holdUntil = 0, holdT = null, idleW = [], lastMs = 0, lastErr = '';
+const pkOf = i => i.cls + '\u0001' + i.t + '\u0001' + i.k;
+function pump(){
+  const now = Date.now();
+  if(now < holdUntil){ if(!holdT) holdT = setTimeout(() => { holdT = null; pump(); }, holdUntil - now + 20); return; }
+  while(reqActive < 4){
+    const take = [];
+    for(const [key, it] of pend){ if(flying.has(key)) continue; take.push([key, it]); if(take.length >= 5) break; }
+    if(!take.length) break;
+    take.forEach(([key]) => { pend.delete(key); flying.add(key); });
+    sendItems(take.map(x => x[1]));
+  }
+}
+async function sendItems(items){
+  reqActive++; inflight++; inflightN += items.length;
+  const t0 = Date.now();
+  try{
+    const byCls = {};
+    items.forEach(i => (byCls[i.cls] = byCls[i.cls] || []).push({ t: i.t, k: i.k, v: i.v }));
+    for(const name of Object.keys(byCls)){
+      const conf = await run('setScores', name, byCls[name]);
+      // ตรวจว่าค่าที่เซิร์ฟเวอร์เก็บจริงตรงกับที่ส่งไป ถ้าไม่ตรง = ถือว่ายังไม่สำเร็จ (ส่งใหม่)
+      if(conf && typeof conf === 'object') byCls[name].forEach(i => { const sv = conf[i.t] ? conf[i.t][i.k] : undefined; if((sv === undefined ? null : sv) !== (i.v === undefined ? null : i.v)) throw new Error('ค่าที่บันทึกไม่ตรงกัน'); });
+    }
+    lastSaveDone = Date.now(); failStreak = 0; lastMs = lastSaveDone - t0; lastErr = '';
+    items.forEach(i => { (i.waiters || []).splice(0).forEach(w => { try{ w(true); }catch(_){} }); });   // แจ้งว่าบันทึกสำเร็จจริง
+  }catch(e){
+    lastErr = (e && e.message) || String(e);
+    const quiet = items.every(i => !i.tries);                 // ครั้งแรกที่พลาด: ลองใหม่เงียบๆ ทันที ยังไม่ขึ้นแดง
+    items.forEach(i => { i.tries = (i.tries || 0) + 1; });
+    if(!quiet) items.forEach(i => { (i.waiters || []).slice().forEach(w => { try{ w(false); }catch(_){} }); });
+    items.forEach(i => { const key = pkOf(i), n = pend.get(key); if(!n) pend.set(key, i); else if(i.waiters && i.waiters.length) n.waiters = (n.waiters || []).concat(i.waiters); });
+    if(quiet) holdUntil = Date.now() + 700;
+    else { failStreak = Math.min(failStreak + 1, 5); holdUntil = Date.now() + 2000 + failStreak * 2000; }
+    setSaveStatus(quiet ? 'saving' : 'error');
+  }finally{
+    items.forEach(i => flying.delete(pkOf(i)));
+    reqActive--; inflight--; inflightN -= items.length;
+    pump();
+    if(!pend.size && !inflight && Date.now() >= holdUntil) setSaveStatus('saved'); else if(pend.size || inflight) { if(Date.now() >= holdUntil || !lastErr) setSaveStatus('saving'); }
+    if(!inflight){ const w = idleW; idleW = []; w.forEach(r => r()); }
+  }
 }
 function flushSaves(){
   clearTimeout(pendTimer);
-  const items = [...pend.values()]; pend.clear();
-  if(items.length){
-    inflight++; inflightN += items.length;
-    chain = chain.then(async () => {
-      const byCls = {};
-      items.forEach(i => (byCls[i.cls] = byCls[i.cls] || []).push({ t: i.t, k: i.k, v: i.v }));
-      try{
-        for(const name of Object.keys(byCls)){
-          const conf = await run('setScores', name, byCls[name]);
-          // ตรวจว่าค่าที่เซิร์ฟเวอร์เก็บจริงตรงกับที่ส่งไป ถ้าไม่ตรง = ถือว่ายังไม่สำเร็จ (ส่งใหม่)
-          if(conf && typeof conf === 'object') byCls[name].forEach(i => { const sv = conf[i.t] ? conf[i.t][i.k] : undefined; if((sv === undefined ? null : sv) !== (i.v === undefined ? null : i.v)) throw new Error('ค่าที่บันทึกไม่ตรงกัน'); });
-        }
-        lastSaveDone = Date.now(); failStreak = 0;
-        items.forEach(i => { (i.waiters || []).splice(0).forEach(w => { try{ w(true); }catch(_){} }); });   // แจ้งว่าบันทึกสำเร็จจริง
-        if(!pend.size && inflight === 1) setSaveStatus('saved');
-      }catch(e){
-        // บันทึกไม่สำเร็จ: ใส่กลับเข้าคิวแล้วลองใหม่อัตโนมัติ (ไม่ทับค่าที่เพิ่งแก้ใหม่กว่า)
-        const quiet = items.every(i => !i.tries);                                                       // ครั้งแรกที่พลาด: ลองใหม่เงียบๆ ทันที (มักเป็นแค่เครือข่ายสะดุด) ยังไม่ขึ้นแดง
-        items.forEach(i => { i.tries = (i.tries || 0) + 1; });
-        if(!quiet) items.forEach(i => { (i.waiters || []).slice().forEach(w => { try{ w(false); }catch(_){} }); });       // แจ้งว่ายังไม่สำเร็จ (ผู้รอยังอยู่ จะได้รับแจ้งอีกครั้งเมื่อสำเร็จ)
-        items.forEach(i => { const key = i.cls + '\u0001' + i.t + '\u0001' + i.k; if(!pend.has(key)) pend.set(key, i); else if(i.waiters && i.waiters.length){ const n = pend.get(key); n.waiters = (n.waiters || []).concat(i.waiters); } });
-        if(quiet){ clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 700); }
-        else { failStreak = Math.min(failStreak + 1, 5); setSaveStatus('error'); clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 2000 + failStreak * 2000); }
-      }
-      finally{ inflight--; inflightN -= items.length; }
-    });
-  }
-  return chain;
+  pump();
+  return inflight ? new Promise(r => idleW.push(r)) : Promise.resolve();
 }
 
 // ส่งข้อมูลไปลงคะแนน: ใช้ข้อมูลที่แสดงอยู่ (ไม่โหลดจากลิงก์ใหม่) เรียงตามเวลาส่ง เติมเฉพาะคนที่ยังไม่มีคะแนน
@@ -1415,7 +1434,7 @@ function scorerOpen(){
 async function scorerClose(){
   clearTimeout(SCR.timer);
   flushSaves();
-  try{ await chain; }catch(_){}
+  try{ await flushSaves(); }catch(_){}
   if(pend.size || inflight > 0){                                 // ยังบันทึกไม่ครบ: ไม่ปิด เพื่อไม่ให้คะแนนหาย
     toast('ยังบันทึกไม่เสร็จ กรุณารอสักครู่ (ระบบกำลังลองใหม่)', true);
     return;
