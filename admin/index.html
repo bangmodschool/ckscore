@@ -317,9 +317,8 @@
         <span id="status"></span>
         <div class="spacer"></div>
         <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="onlyMissing"> เฉพาะคนที่ยังส่งไม่ครบ</label>
-        <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="auto" checked> อัปเดตอัตโนมัติทุก 30 วินาที</label>
         <button id="btnPrintR" title="พิมพ์รายงานการส่งงาน (A4 หน้าเดียว) หรือบันทึกเป็น PDF">🖨 พิมพ์</button>
-        <button id="btnRefresh">🔄 รีเฟรชตอนนี้</button>
+        <button id="btnRefresh" title="ดึงเฉพาะแถวที่นักเรียนส่งเพิ่มใหม่ ผลเดิมที่เก็บไว้ไม่ต้องโหลดใหม่">🔄 อัปเดตผลการส่งงาน</button>
         <button id="btnFull" title="ตรวจใหม่ทั้งชีต">♻ ตรวจใหม่ทั้งหมด</button>
         <button class="primary" id="btnToScore">📥 ส่งข้อมูลไปลงคะแนน</button>
       </div>
@@ -467,7 +466,7 @@ function openClass(name){
   $('#classTitle').textContent = `ห้อง ${cur.name} (${cur.students.length} คน)`;
   $('#importPanel').classList.add('hidden');
   renderChips(); renderTasks(); renderTable(); renderScores(); renderRoster(); updateStatus(); setTab(curTab);
-  if(Date.now() - cur.lastRun > 5000) refreshAll();   // อัปเดตในเบื้องหลัง
+  // ไม่ตรวจชีตอัตโนมัติ: แสดงผลที่เก็บไว้ในระบบทันที ครูกด "อัปเดตผลการส่งงาน" เองเมื่อมีนักเรียนส่งเพิ่ม
 }
 
 /* ---------- วางรายชื่อ ---------- */
@@ -596,7 +595,7 @@ async function checkTask(cls, t, force){
     if(live()) renderTable();
   };
   try{
-    const res = await run('checkTask', cls.name, t.id, url, !!force, have);
+    const res = await limitedCheck(() => run('checkTask', cls.name, t.id, url, !!force, have));
     if(t.url.trim() !== url) return;
     if((cls.rv || 0) !== rv){ retry = true; return; }   // รายชื่อเปลี่ยนระหว่างตรวจ ผลนี้ใช้ไม่ได้ ตรวจใหม่
     cls.lastAt = res.at || Date.now();
@@ -634,7 +633,7 @@ function updateStatus(){
   const s = $('#status'), c = state.cur;
   if(!c){ s.textContent = ''; return; }
   if(isLoading()) s.innerHTML = '<span class="spin">⟳</span> กำลังอัปเดต...';
-  else if(c.lastAt) s.textContent = 'อัปเดตล่าสุด ' + new Date(c.lastAt).toLocaleTimeString('th-TH');
+  else if(c.lastAt) s.textContent = 'ผลตรวจ ณ ' + new Date(c.lastAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) + ' — กด "อัปเดตผลการส่งงาน" เมื่อมีคนส่งเพิ่ม';
   else s.textContent = '';
 }
 
@@ -830,13 +829,26 @@ $('#scoreTbl').addEventListener('keydown', e => {
 const pend = new Map();
 let pendTimer = null, chain = Promise.resolve(), inflight = 0;
 function setSaveStatus(s){
-  { const b = document.getElementById('scSt'); if(b){ b.className = 'sc-st ' + s; b.textContent = s === 'saving' ? '⏳ กำลังบันทึก...' : s === 'saved' ? '✓ บันทึกทุกรายการลงระบบแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ — กำลังลองใหม่อัตโนมัติ (อย่าปิดหน้านี้)' : ''; } }
-  $('#saveStatus').textContent = s === 'saving' ? '⏳ กำลังบันทึก...' : s === 'saved' ? '✓ บันทึกแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ กำลังลองใหม่...' : '';
+  { const b = document.getElementById('scSt'); if(b){ b.className = 'sc-st ' + s; b.textContent = s === 'saving' ? '⏳ กำลังบันทึก ' + (pend.size + inflightN) + ' ช่อง...' : s === 'saved' ? '✓ บันทึกทุกรายการลงระบบแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ — กำลังลองใหม่อัตโนมัติ (อย่าปิดหน้านี้)' : ''; } }
+  $('#saveStatus').textContent = s === 'saving' ? '⏳ กำลังบันทึก ' + (pend.size + inflightN) + ' ช่อง...' : s === 'saved' ? '✓ บันทึกแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ กำลังลองใหม่...' : '';
 }
-let localVer = 0, lastSaveDone = 0;
+let localVer = 0, lastSaveDone = 0, lastEditAt = 0, inflightN = 0, failStreak = 0;
+/* ลำดับความสำคัญ: การบันทึกคะแนนมาก่อนเสมอ — การตรวจชีตอัตโนมัติ (ช้า เปิดชีตทีละไฟล์) จะรอจนบันทึกเสร็จและเงียบไป 8 วินาที
+   และตรวจพร้อมกันได้ไม่เกิน 2 งาน (เดิมยิงพร้อมกันทุกงาน ทำให้ Apps Script คิวยาวจนบันทึกค้างหลายนาที) */
+const checkQ = []; let activeChecks = 0, pumpT = null;
+function savingNow(){ return pend.size > 0 || inflight > 0 || Date.now() - lastEditAt < 8000; }
+function limitedCheck(fn){ return new Promise((res, rej) => { checkQ.push({ fn, res, rej }); pumpChecks(); }); }
+function pumpChecks(){
+  if(!checkQ.length) return;
+  if(savingNow()){ if(!pumpT) pumpT = setTimeout(() => { pumpT = null; pumpChecks(); }, 700); return; }
+  while(activeChecks < 2 && checkQ.length){
+    const j = checkQ.shift(); activeChecks++;
+    j.fn().then(j.res, j.rej).finally(() => { activeChecks--; pumpChecks(); });
+  }
+}
 const recentEdit = new Map();      // ช่องที่เพิ่งแก้ในเครื่องนี้ (กันการซิงก์ทับค่าที่เพิ่งพิมพ์)
 function queueSave(cls, t, k, v){
-  localVer++;
+  localVer++; lastEditAt = Date.now();
   recentEdit.set(cls.name + '\u0001' + t + '\u0001' + k, Date.now());
   const pk = cls.name + '\u0001' + t + '\u0001' + k, prev = pend.get(pk);
   pend.set(pk, { cls: cls.name, t, k, v, waiters: prev && prev.waiters ? prev.waiters : [] });   // ผู้รอผลของค่าเก่าในช่องนี้ ย้ายไปรอค่าใหม่
@@ -847,7 +859,7 @@ function flushSaves(){
   clearTimeout(pendTimer);
   const items = [...pend.values()]; pend.clear();
   if(items.length){
-    inflight++;
+    inflight++; inflightN += items.length;
     chain = chain.then(async () => {
       const byCls = {};
       items.forEach(i => (byCls[i.cls] = byCls[i.cls] || []).push({ t: i.t, k: i.k, v: i.v }));
@@ -857,7 +869,7 @@ function flushSaves(){
           // ตรวจว่าค่าที่เซิร์ฟเวอร์เก็บจริงตรงกับที่ส่งไป ถ้าไม่ตรง = ถือว่ายังไม่สำเร็จ (ส่งใหม่)
           if(conf && typeof conf === 'object') byCls[name].forEach(i => { const sv = conf[i.t] ? conf[i.t][i.k] : undefined; if((sv === undefined ? null : sv) !== (i.v === undefined ? null : i.v)) throw new Error('ค่าที่บันทึกไม่ตรงกัน'); });
         }
-        lastSaveDone = Date.now();
+        lastSaveDone = Date.now(); failStreak = 0;
         items.forEach(i => { (i.waiters || []).splice(0).forEach(w => { try{ w(true); }catch(_){} }); });   // แจ้งว่าบันทึกสำเร็จจริง
         if(!pend.size && inflight === 1) setSaveStatus('saved');
       }catch(e){
@@ -867,9 +879,9 @@ function flushSaves(){
         if(!quiet) items.forEach(i => { (i.waiters || []).slice().forEach(w => { try{ w(false); }catch(_){} }); });       // แจ้งว่ายังไม่สำเร็จ (ผู้รอยังอยู่ จะได้รับแจ้งอีกครั้งเมื่อสำเร็จ)
         items.forEach(i => { const key = i.cls + '\u0001' + i.t + '\u0001' + i.k; if(!pend.has(key)) pend.set(key, i); else if(i.waiters && i.waiters.length){ const n = pend.get(key); n.waiters = (n.waiters || []).concat(i.waiters); } });
         if(quiet){ clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 700); }
-        else { setSaveStatus('error'); clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 3000); }
+        else { failStreak = Math.min(failStreak + 1, 5); setSaveStatus('error'); clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 2000 + failStreak * 2000); }
       }
-      finally{ inflight--; }
+      finally{ inflight--; inflightN -= items.length; }
     });
   }
   return chain;
@@ -1600,13 +1612,7 @@ $('#btnAddTask').onclick = () => {
   if(ins.length) ins[ins.length - 1].focus();
 };
 
-/* ---------- อัปเดตอัตโนมัติ ---------- */
-setInterval(() => {
-  if(auth.token && $('#auto').checked && !document.hidden && state.cur) refreshAll();
-}, REFRESH_MS);
-document.addEventListener('visibilitychange', () => {
-  if(!document.hidden && state.cur && !isLoading() && Date.now() - state.cur.lastRun > 10000) refreshAll();
-});
+/* ไม่มีการอัปเดตอัตโนมัติ: ผลการส่งงานเก็บไว้ในระบบแล้ว ครูกด "อัปเดตผลการส่งงาน" เมื่อต้องการ (ดึงเฉพาะแถวใหม่) */
 window.addEventListener('beforeunload', e => { if(pend.size || inflight > 0){ flushSaves(); e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('pagehide', () => { if(pend.size) flushSaves(); });
 document.addEventListener('visibilitychange', () => { if(document.hidden && pend.size) flushSaves(); });
