@@ -833,9 +833,11 @@ function setSaveStatus(s){
   { const b = document.getElementById('scSt'); if(b){ b.className = 'sc-st ' + s; b.textContent = s === 'saving' ? '⏳ กำลังบันทึก...' : s === 'saved' ? '✓ บันทึกทุกรายการลงระบบแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ — กำลังลองใหม่อัตโนมัติ (อย่าปิดหน้านี้)' : ''; } }
   $('#saveStatus').textContent = s === 'saving' ? '⏳ กำลังบันทึก...' : s === 'saved' ? '✓ บันทึกแล้ว' : s === 'error' ? '⚠ บันทึกไม่สำเร็จ กำลังลองใหม่...' : '';
 }
-let localVer = 0;
+let localVer = 0, lastSaveDone = 0;
+const recentEdit = new Map();      // ช่องที่เพิ่งแก้ในเครื่องนี้ (กันการซิงก์ทับค่าที่เพิ่งพิมพ์)
 function queueSave(cls, t, k, v){
   localVer++;
+  recentEdit.set(cls.name + '\u0001' + t + '\u0001' + k, Date.now());
   const pk = cls.name + '\u0001' + t + '\u0001' + k, prev = pend.get(pk);
   pend.set(pk, { cls: cls.name, t, k, v, waiters: prev && prev.waiters ? prev.waiters : [] });   // ผู้รอผลของค่าเก่าในช่องนี้ ย้ายไปรอค่าใหม่
   setSaveStatus('saving');
@@ -850,15 +852,22 @@ function flushSaves(){
       const byCls = {};
       items.forEach(i => (byCls[i.cls] = byCls[i.cls] || []).push({ t: i.t, k: i.k, v: i.v }));
       try{
-        for(const name of Object.keys(byCls)) await run('setScores', name, byCls[name]);
+        for(const name of Object.keys(byCls)){
+          const conf = await run('setScores', name, byCls[name]);
+          // ตรวจว่าค่าที่เซิร์ฟเวอร์เก็บจริงตรงกับที่ส่งไป ถ้าไม่ตรง = ถือว่ายังไม่สำเร็จ (ส่งใหม่)
+          if(conf && typeof conf === 'object') byCls[name].forEach(i => { const sv = conf[i.t] ? conf[i.t][i.k] : undefined; if((sv === undefined ? null : sv) !== (i.v === undefined ? null : i.v)) throw new Error('ค่าที่บันทึกไม่ตรงกัน'); });
+        }
+        lastSaveDone = Date.now();
         items.forEach(i => { (i.waiters || []).splice(0).forEach(w => { try{ w(true); }catch(_){} }); });   // แจ้งว่าบันทึกสำเร็จจริง
         if(!pend.size && inflight === 1) setSaveStatus('saved');
       }catch(e){
         // บันทึกไม่สำเร็จ: ใส่กลับเข้าคิวแล้วลองใหม่อัตโนมัติ (ไม่ทับค่าที่เพิ่งแก้ใหม่กว่า)
-        items.forEach(i => { (i.waiters || []).slice().forEach(w => { try{ w(false); }catch(_){} }); });       // แจ้งว่ายังไม่สำเร็จ (ผู้รอยังอยู่ จะได้รับแจ้งอีกครั้งเมื่อสำเร็จ)
+        const quiet = items.every(i => !i.tries);                                                       // ครั้งแรกที่พลาด: ลองใหม่เงียบๆ ทันที (มักเป็นแค่เครือข่ายสะดุด) ยังไม่ขึ้นแดง
+        items.forEach(i => { i.tries = (i.tries || 0) + 1; });
+        if(!quiet) items.forEach(i => { (i.waiters || []).slice().forEach(w => { try{ w(false); }catch(_){} }); });       // แจ้งว่ายังไม่สำเร็จ (ผู้รอยังอยู่ จะได้รับแจ้งอีกครั้งเมื่อสำเร็จ)
         items.forEach(i => { const key = i.cls + '\u0001' + i.t + '\u0001' + i.k; if(!pend.has(key)) pend.set(key, i); else if(i.waiters && i.waiters.length){ const n = pend.get(key); n.waiters = (n.waiters || []).concat(i.waiters); } });
-        setSaveStatus('error');
-        clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 3000);
+        if(quiet){ clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 700); }
+        else { setSaveStatus('error'); clearTimeout(pendTimer); pendTimer = setTimeout(flushSaves, 3000); }
       }
       finally{ inflight--; }
     });
@@ -1622,12 +1631,21 @@ async function syncScores(){
   if(!c || !auth.token || syncBusy || document.hidden) return;
   if($('#appView').classList.contains('hidden')) return;
   if(Date.now() - lastActive > 15 * 60 * 1000) return;            // ไม่มีใครใช้งานแล้ว: หยุดถาม (ให้ session หมดอายุตามปกติ)
-  if(pend.size || inflight > 0) return;                           // มีคะแนนค้างส่งอยู่ ไม่ซิงก์ทับ
+  if(pend.size || inflight > 0 || Date.now() - lastSaveDone < 6000) return;   // มีคะแนนค้างส่ง/เพิ่งบันทึกเสร็จ ไม่ซิงก์ทับ
   syncBusy = true;
   const ver = localVer;
   try{
-    const d = await run('getClass', c.name);
-    if(state.cur !== c || pend.size || inflight > 0 || ver !== localVer) return;   // ระหว่างรอมีการแก้ในเครื่องนี้: ทิ้งผลนี้
+    const d = await run('getScoreState', c.name);
+    if(state.cur !== c || pend.size || inflight > 0 || ver !== localVer) return;
+    const now = Date.now(), pre = c.name + '\u0001';
+    d.scores = d.scores || {};
+    recentEdit.forEach((ts, key) => {          // ช่องที่เพิ่งแก้ในเครื่องนี้ภายใน 20 วินาที: ใช้ค่าในเครื่อง ไม่ให้ค่าจากเซิร์ฟเวอร์ทับ
+      if(now - ts > 20000){ recentEdit.delete(key); return; }
+      if(key.indexOf(pre) !== 0) return;
+      const [, t, k] = key.split('\u0001'), lv = c.scores[t] ? c.scores[t][k] : undefined;
+      d.scores[t] = d.scores[t] || {};
+      if(lv === undefined) delete d.scores[t][k]; else d.scores[t][k] = lv;
+    });   // ระหว่างรอมีการแก้ในเครื่องนี้: ทิ้งผลนี้
     const a = JSON.stringify(c.scores), b = JSON.stringify(d.scores || {});
     const sa = JSON.stringify(c.snaps), sb = JSON.stringify(d.snaps || {});
     if(a === b && sa === sb) return;
@@ -1638,7 +1656,7 @@ async function syncScores(){
     if(!$('#scorer').classList.contains('hidden') && SCR.step === 3) scorerRender();   // หน้าลงคะแนนที่เปิดอยู่ อัปเดตสีปุ่มเลขที่
   }catch(e){} finally{ syncBusy = false; }
 }
-setInterval(syncScores, 5000);
+setInterval(syncScores, 8000);
 document.addEventListener('visibilitychange', () => { if(!document.hidden) syncScores(); });
 
 (async function boot(){
