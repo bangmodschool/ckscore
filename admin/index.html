@@ -332,7 +332,7 @@
     <div class="card" id="scoreCard">
       <div class="row" style="margin-bottom:6px">
         <h2 style="margin:0">คะแนนเก็บ</h2>
-        <span id="saveStatus"></span> <small style="color:#94a3b8" title="เลขเวอร์ชันของไฟล์หน้านี้">v21.15</small>
+        <span id="saveStatus"></span> <small style="color:#94a3b8" title="เลขเวอร์ชันของไฟล์หน้านี้">v21.23</small>
         <div class="spacer"></div>
         <button id="btnCsv" title="ดาวน์โหลดไฟล์ CSV เปิดใน Excel ได้">⬇ ส่งออก CSV</button>
         <button id="btnCopy" title="คัดลอกตารางไปวางใน Excel / Google Sheets">📋 คัดลอกตาราง</button>
@@ -1468,11 +1468,11 @@ function scorerRender(){
     body.querySelectorAll('[data-cls]').forEach(b => b.onclick = () => { SCR.cls = b.dataset.cls; openClass(SCR.cls); SCR.step = 2; scorerRender(); });
   } else if(SCR.step === 2){
     title('ห้อง ' + SCR.cls, 'ขั้นที่ 2: เลือกงานที่จะลงคะแนน');
-    const list = c.tasks.map((t, i) => ({ t, i })).filter(x => scorerTaskOk(c, x.t));
+    const list = c.tasks.map((t, i) => ({ t, i }));   // แสดงทุกงานของห้อง (ไม่ต้องมีลิงก์ก็ลงคะแนนเองได้)
     if(!list.length){ body.innerHTML = '<h3>ยังไม่มีงานที่ตั้งไว้</h3><p class="hint">ไปที่แท็บ "1. กำหนดลิงก์งาน" ของห้องนี้ เพื่อเพิ่มงานและวางลิงก์ก่อน</p>'; return; }
     body.innerHTML = '<h3>เลือกงาน</h3><div class="sc-list">' + list.map(({ t, i }) => {
       const done = c.students.filter(s => (c.scores[t.id] || {})[skey(s)] !== undefined).length;
-      return `<button class="sc-big" data-t="${esc(t.id)}">${esc(t.name || 'งานที่ ' + (i + 1))}<small>ลงแล้ว ${done}/${c.students.length} คน</small></button>`;
+      return `<button class="sc-big" data-t="${esc(t.id)}">${esc(t.name || 'งานที่ ' + (i + 1))}<small>ลงแล้ว ${done}/${c.students.length} คน${t.url ? '' : ' • ยังไม่ได้ใส่ลิงก์'}</small></button>`;
     }).join('') + '</div>';
     body.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { SCR.task = b.dataset.t; SCR.step = 3; scorerRender(); });
   } else if(SCR.step === 3){
